@@ -14,10 +14,14 @@ enum TailRemoteCLI {
         }
     }
 
+    /// 使用当前安装包的标识查找进程，避免独立打包的版本激活或退出官方版。
+    private static let appBundleID = Bundle.main.bundleIdentifier ?? "com.reddawn.tailremote"
+
+    /// 激活当前版本已运行的实例；不存在时继续启动。
     static func activateExistingIfRunning() {
         let myPID = ProcessInfo.processInfo.processIdentifier
         let existing = NSRunningApplication
-            .runningApplications(withBundleIdentifier: "com.reddawn.tailremote")
+            .runningApplications(withBundleIdentifier: appBundleID)
             .contains { $0.processIdentifier != myPID }
         guard existing else { return }
         let status = (try? runOpen(["-a", resolveAppBundleURL().path])) ?? 0
@@ -115,9 +119,11 @@ enum TailRemoteCLI {
         return failC("Timed out waiting for TailRemote host on 127.0.0.1:17581.")
     }
 
+    /// 请求退出当前版本的其他实例。
+    /// - Returns: 命令处理完成时返回 0，包括当前没有运行实例的情况。
     @inline(never)
     private static func runStop() -> Int32 {
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.reddawn.tailremote")
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: appBundleID)
         let myPID = ProcessInfo.processInfo.processIdentifier
         var stopped = 0
         for app in running where app.processIdentifier != myPID {

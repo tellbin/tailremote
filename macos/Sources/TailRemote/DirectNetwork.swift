@@ -115,6 +115,21 @@ enum DirectNetwork {
         )
     }
 
+    /// 生成直连会话的 ICE 地址，支持保留 UDP 端口的私网映射。
+    /// - Parameters:
+    ///   - hostHeader: 直连请求的 Host，可能包含端口。
+    ///   - localIP: 根据本机网卡和客户端地址选出的 IPv4 地址。
+    /// - Returns: 不同的私网访问地址优先，本机地址始终保留。
+    static func candidateIPs(hostHeader: String?, localIP: String) -> [String] {
+        guard let hostHeader else { return [localIP] }
+        let host = normalizeMappedIPv4(stripPort(hostHeader))
+        let privateNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+        guard host != localIP, privateNetworks.contains(where: { WakeOnLAN.ipInSubnet(host, cidr: $0) }) else {
+            return [localIP]
+        }
+        return [host, localIP]
+    }
+
     static func normalizeMappedIPv4(_ raw: String) -> String {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if value.hasPrefix("["), value.hasSuffix("]") {

@@ -354,6 +354,25 @@ final class DirectShortTokenTests: XCTestCase {
         }
     }
 
+    /// 验证映射地址优先、原网卡地址保留，直接访问网卡时不重复公布。
+    func testDirectCandidateIPsPreferPrivateMapping() {
+        let local = "10.0.1.3"
+        for host in ["10.0.0.3", "172.16.5.4", "192.168.0.8"] {
+            XCTAssertEqual(DirectNetwork.candidateIPs(hostHeader: "\(host):7444", localIP: local), [host, local])
+        }
+        XCTAssertEqual(DirectNetwork.candidateIPs(hostHeader: "[::ffff:10.0.0.3]:7444", localIP: local), ["10.0.0.3", local])
+        XCTAssertEqual(DirectNetwork.candidateIPs(hostHeader: "\(local):7444", localIP: local), [local])
+    }
+
+    /// 非私网 IPv4 或缺失的 Host 不应成为额外的 ICE 候选。
+    func testDirectCandidateIPsIgnoreUnrelatedHosts() {
+        let hosts: [String?] = [nil, "mac.local", "127.0.0.1", "10.0.0.999", "10.0.0.3.example", "169.254.1.2",
+                                "100.64.0.1", "172.15.0.1", "172.32.0.1", "203.0.113.1", "[::1]:7444"]
+        for host in hosts {
+            XCTAssertEqual(DirectNetwork.candidateIPs(hostHeader: host, localIP: "10.0.1.3"), ["10.0.1.3"])
+        }
+    }
+
     func testResolveHostIPSupportsActiveLinkLocalWithoutDefaultLeak() {
         let lan = DirectNetworkInterface(name: "en0", address: "192.168.1.20", label: "LAN · 192.168.1.20")
         let llPrimary = DirectNetworkInterface(name: "en5", address: "169.254.10.20", label: "en5 · 169.254.10.20")

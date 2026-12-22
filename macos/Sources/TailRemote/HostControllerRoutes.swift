@@ -213,7 +213,7 @@ extension HostController {
                 guard let hostIP = DirectNetwork.resolveHostIP(hostHeader: req.hostHeader, clientIP: req.clientIP) else {
                     throw PlatformError("No active IPv4 interface available for Direct Network.", status: 500)
                 }
-                hostIPs = [hostIP]
+                hostIPs = DirectNetwork.candidateIPs(hostHeader: req.hostHeader, localIP: hostIP)
                 viewer = nil
             } else {
                 let link: TSAccess.Link
