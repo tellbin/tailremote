@@ -1,0 +1,138 @@
+name: Build macOS (Unsigned)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'macos/**'
+      - 'tailrtc/**'
+      - 'shared/**'
+      - 'web/**'
+      - 'scripts/minify-web.py'
+      - 'scripts/minify_web_assets.py'
+      - 'tests/macos/**'
+      - '.github/workflows/build-macos.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'macos/**'
+      - 'tailrtc/**'
+      - 'shared/**'
+      - 'web/**'
+      - 'scripts/minify-web.py'
+      - 'scripts/minify_web_assets.py'
+      - 'tests/macos/**'
+      - '.github/workflows/build-macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ESBUILD_VERSION: '0.28.2'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    name: Build macOS arm64
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Select newest stable Xcode
+        id: xcode
+        run: |
+          BEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -viE 'beta|rc' | sort -V | tail -n 1 || true)
+          if [[ -n "$BEST" && -d "$BEST/Contents/Developer" ]]; then
+            sudo xcode-select -s "$BEST/Contents/Developer"
+          fi
+          xcodebuild -version
+          swiftc --version
+          VER=$(xcodebuild -version | tr '\n' '-' | tr -cs 'A-Za-z0-9._-' '_')
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve build version
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && "${GITHUB_REF_NAME:-}" =~ ^[vV]?([0-9]+\.[0-9]+\.[0-9]+) ]]; then
+            VERSION="${BASH_REMATCH[1]}"
+          else
+            VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" macos/Packaging/Info.plist)
+          fi
+          ARCH="$(uname -m)"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "arch=${ARCH}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Mbed TLS (macOS arm64)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-macos-unsigned-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.sh', 'tailrtc/third_party/mbedtls_tailrtc_config.h', 'tailrtc/third_party/apple_alt/**') }}
+
+      - name: Install pinned esbuild and terser
+        run: |
+          ESBUILD_DIR="$RUNNER_TEMP/esbuild"
+          npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}" terser@5.44.1
+          ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/darwin-arm64/bin/esbuild"
+          if [[ ! -x "$ESBUILD_BIN" ]]; then
+            ESBUILD_BIN="$ESBUILD_DIR/node_modules/.bin/esbuild"
+          fi
+          [[ -x "$ESBUILD_BIN" ]] || { echo "::error::Pinned esbuild binary not found in $ESBUILD_DIR"; exit 1; }
+          ACTUAL_VER="$("$ESBUILD_BIN" --version)"
+          [[ "$ACTUAL_VER" == "$ESBUILD_VERSION" ]] || { echo "::error::Expected esbuild ${ESBUILD_VERSION}, got ${ACTUAL_VER}"; exit 1; }
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+          echo "TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser" >> "$GITHUB_ENV"
+
+      - name: Build unsigned macOS arm64 app
+        run: |
+          ./tailrtc/scripts/build_mbedtls_min.sh
+          SIGN_IDENTITY="-" TAILREMOTE_UI_TEST=0 ./macos/build.sh --release
+
+      - name: macOS Release smoke check
+        run: |
+          BIN="macos/.build/TailRemote.app/Contents/MacOS/TailRemote"
+          OBJC_META=$(otool -ov "$BIN")
+          for sym in HubWindow MainWindowController; do
+            if ! grep -q "$sym" <<<"$OBJC_META"; then
+              echo "::error::Missing ObjC metadata for ${sym} in ${BIN}."
+              exit 1
+            fi
+          done
+          "$BIN" --version
+          "$BIN" --help | head -n 5
+
+      - name: Package unsigned macOS arm64 .dmg and .zip
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          ARCH="${{ steps.meta.outputs.arch }}"
+          APP="macos/.build/TailRemote.app"
+          DIST="macos/dist"
+          STAGING="$DIST/.dmg-staging"
+          DMG="$DIST/TailRemote-${VERSION}-${ARCH}.dmg"
+          ZIP="$DIST/TailRemote-${VERSION}-${ARCH}.zip"
+
+          rm -rf "$STAGING" "$DMG" "$ZIP"
+          mkdir -p "$STAGING"
+          cp -R "$APP" "$STAGING/TailRemote.app"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -volname "TailRemote" -srcfolder "$STAGING" -fs HFS+ -fsargs "-c c=64,a=16,e=16" -layout NONE -ov -format ULMO "$DMG" >/dev/null
+          rm -rf "$STAGING"
+
+          ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
+          unzip -t "$ZIP"
+          ls -lh "$DMG" "$ZIP"
+
+      - name: Upload unsigned macOS arm64 packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-arm64-unsigned-packages
+          path: |
+            macos/dist/TailRemote-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.arch }}.dmg
+            macos/dist/TailRemote-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.arch }}.zip
+          if-no-files-found: error
