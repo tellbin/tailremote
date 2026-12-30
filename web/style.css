@@ -670,6 +670,62 @@ body.view-mode {
   background: rgba(239, 68, 68, 0.18);
   color: #fca5a5;
 }
+#toolbar #viewOnlyButton[aria-pressed='true'] {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fcd34d;
+}
+#toolbar #viewOnlyButton[aria-pressed='true']:hover,
+#toolbar #viewOnlyButton[aria-pressed='true']:focus-visible {
+  background: rgba(245, 158, 11, 0.34);
+  color: #fde68a;
+}
+#viewOnlyBadge {
+  position: absolute;
+  z-index: 2;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background: rgba(18, 18, 22, 0.72);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+  color: #fcd34d;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px) scale(0.96);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, border-color 0.15s ease;
+}
+#viewOnlyBadge .icon {
+  width: 13.5px;
+  height: 13.5px;
+  flex: none;
+}
+body.view-only #toolbar.collapsed ~ #viewOnlyBadge {
+  opacity: 0.92;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+body.view-only #toolbar.collapsed ~ #viewOnlyBadge:hover,
+body.view-only #toolbar.collapsed ~ #viewOnlyBadge:focus-visible {
+  opacity: 1;
+  background: rgba(24, 24, 30, 0.88);
+  border-color: rgba(252, 211, 77, 0.68);
+  color: #fde68a;
+}
+body.view-only #connection:not([hidden]) ~ #viewOnlyBadge {
+  opacity: 0;
+  pointer-events: none;
+}
 #statsHud {
   position: absolute;
   z-index: 2;
@@ -1658,6 +1714,20 @@ dialog select:hover {
 #stage.cursor-baked:not(.drag-active),
 #stage.cursor-baked:not(.drag-active) * {
   cursor: none !important;
+}
+body.view-only #stage,
+body.view-only #stage.cursor-embedded,
+body.view-only #stage.cursor-baked:not(.drag-active),
+body.view-only #stage.cursor-baked:not(.drag-active) * {
+  cursor: default !important;
+}
+body.view-only #touchCursor {
+  display: none !important;
+}
+.viewOnlyNotice {
+  margin: 0 !important;
+  padding: 2px 4px 0 10px;
+  line-height: 1.45;
 }
 
 .rowIconBtn:hover {

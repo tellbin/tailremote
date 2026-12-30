@@ -1,4 +1,4 @@
-import { api, readStorage, writeStorage } from './api.js';
+import { api, parseViewOnlyParam, readStorage, writeStorage } from './api.js';
 import { setAudioOffer } from './codec.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
@@ -71,6 +71,8 @@ function startViewer() {
   let viewerHz = 60;
   let viewerHzPending = true;
   let selectionGeneration = 0;
+  let viewOnly = parseViewOnlyParam(location.search);
+  const isViewOnly = () => viewOnly;
 
   const getHost = () => host;
   const getDisplay = () => display;
@@ -148,9 +150,49 @@ function startViewer() {
     const curW = isWin ? (display.pixelWidth || display.width) : display.width;
     const curH = isWin ? (display.pixelHeight || display.height) : display.height;
     const mismatch = !phoneViewer && (curW !== target.width || curH !== target.height);
-    $('displayMismatchDot').hidden = !mismatch;
+    $('displayMismatchDot').hidden = !mismatch || isViewOnly();
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
     $('qualityButton').title = t('toolbar.streamTitle');
+  }
+
+  function refreshViewOnlyUi() {
+    document.body.classList.toggle('view-only', viewOnly);
+    const btn = $('viewOnlyButton');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(viewOnly));
+      setLabel('viewOnlyButton', t('toolbar.viewOnly'));
+      btn.title = viewOnly ? t('toolbar.viewOnlyDisableTitle') : t('toolbar.viewOnlyEnableTitle');
+    }
+    const badge = $('viewOnlyBadge');
+    if (badge) badge.hidden = !viewOnly;
+    if (host && !display && !$('connection').hidden) {
+      $('addVirtualButton').hidden = host.virtualDisplays === false || viewOnly;
+    }
+  }
+
+  function setViewOnly(enabled, { notify = true } = {}) {
+    const next = Boolean(enabled);
+    if (next === viewOnly) return;
+    if (next) {
+      // 先在只读标记生效前释放已按下的键鼠状态，确保按键抬起消息能够发出。
+      input?.releaseAll?.();
+      input?.closeSoftKeyboard?.();
+      viewOnly = true;
+      transfer?.cancelDrag?.();
+      transfer?.cancelPastePrompt?.();
+      navigator.keyboard?.unlock?.();
+    } else {
+      viewOnly = false;
+      if (document.fullscreenElement) navigator.keyboard?.lock?.()?.catch?.(() => {});
+    }
+    panels?.closePanel?.();
+    panels?.syncViewOnly?.();
+    refreshViewOnlyUi();
+    refreshBadges();
+    refreshTouchMode();
+    if (notify && transfer && !transfer.hasActionToast?.()) {
+      transfer.showToast(t(viewOnly ? 'viewOnly.enabledToast' : 'viewOnly.disabledToast'), 2200);
+    }
   }
 
   function restoreStageFocus(expectedEl) {
@@ -238,7 +280,7 @@ function startViewer() {
     const active = Boolean(document.fullscreenElement);
     syncFullscreenButton();
     refreshBadges();
-    if (active) navigator.keyboard?.lock?.()?.catch?.(() => {});
+    if (active && !isViewOnly()) navigator.keyboard?.lock?.()?.catch?.(() => {});
     else {
       navigator.keyboard?.unlock?.();
       input?.releaseAll?.();
@@ -300,13 +342,14 @@ function startViewer() {
     }, waitMs);
   }
   refreshPin();
+  refreshViewOnlyUi();
 
   function showNoDisplay(status) {
     const message = status.desktopSessionUnavailable
       ? t(status.runningAsRoot ? 'conn.desktopRoot' : 'conn.desktopUnavailable')
       : t('conn.noDisplay');
     overlay.showConnection(message, true);
-    $('addVirtualButton').hidden = status.virtualDisplays === false;
+    $('addVirtualButton').hidden = status.virtualDisplays === false || isViewOnly();
   }
 
   async function load() {
@@ -348,7 +391,7 @@ function startViewer() {
         return;
       }
       if (fellBackFromRoute) {
-        history.replaceState(null, '', '/display/' + encodeURIComponent(next.id));
+        history.replaceState(null, '', '/display/' + encodeURIComponent(next.id) + location.search);
       }
       await selectDisplay(next, false, generation);
     } catch (error) {
@@ -365,7 +408,7 @@ function startViewer() {
 
   async function selectDisplay(next, push, generation = beginSelection(), matchViewer = true) {
     if (!isSelectionCurrent(generation)) return;
-    if (next.isVirtual && matchViewer && !phoneViewer) {
+    if (next.isVirtual && matchViewer && !phoneViewer && !isViewOnly()) {
       const isWin = host.platform === 'windows';
       const target = viewerMatchTarget(host.platform, { virtual: true });
       const curW = isWin ? (next.pixelWidth || next.width) : next.width;
@@ -439,7 +482,7 @@ function startViewer() {
           fps: mode.fps,
           maxBitrateMbps: mode.maxBitrateMbps,
           updateBitrate: true,
-          showCursor: touchViewer && prefs.touch === 'touch',
+          showCursor: !isViewOnly() && touchViewer && prefs.touch === 'touch',
         });
         prevSession.switching = switchReq.catch(() => {});
         try {
@@ -475,7 +518,7 @@ function startViewer() {
         } else {
           const fallback = status.displays.find((d) => d.primary) || status.displays[0];
           if (fallback) {
-            history.replaceState(null, '', '/display/' + encodeURIComponent(fallback.id));
+            history.replaceState(null, '', '/display/' + encodeURIComponent(fallback.id) + location.search);
             await selectDisplay(fallback, false, beginSelection(), false);
           } else {
             panels?.closePanel();
@@ -518,6 +561,7 @@ function startViewer() {
     getInput: () => input,
     getTransfer: () => transfer,
     getOverlay: () => overlay,
+    isViewOnly,
   });
   overlay = initOverlay({
     getHost,
@@ -527,13 +571,25 @@ function startViewer() {
     session,
     reveal,
     load,
+    isViewOnly,
   });
 
+  $('viewOnlyButton').onclick = () => {
+    setViewOnly(!viewOnly);
+    restoreStageFocus($('viewOnlyButton'));
+  };
+  $('viewOnlyBadge').onclick = (e) => {
+    reveal();
+    if (e?.detail > 0) restoreStageFocus($('viewOnlyBadge'));
+  };
   $('revealBar').onclick = (e) => {
     reveal();
     if (e?.detail > 0) restoreStageFocus($('revealBar'));
   };
-  $('switchDirection').onclick = () => session.connect(true);
+  $('switchDirection').onclick = () => {
+    if (isViewOnly()) return;
+    session.connect(true);
+  };
   $('keepDirection').onclick = () => overlay.showConnection(t('conn.kept'), true);
   $('reconnect').onclick = load;
   $('dataSaverButton').onclick = () => {
@@ -555,6 +611,7 @@ function startViewer() {
     session.connect();
   };
   $('addVirtualButton').onclick = async () => {
+    if (isViewOnly()) return;
     const button = $('addVirtualButton');
     button.disabled = true;
     const generation = beginSelection();
@@ -593,6 +650,7 @@ function startViewer() {
     getDisplay,
     getHostName: () => host?.name || 'host',
     restoreStageFocus,
+    isViewOnly,
   });
   input = installInput({
     zoom,
@@ -607,6 +665,7 @@ function startViewer() {
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
+    isViewOnly,
   });
   panels = installPanels({
     panel,
@@ -644,6 +703,7 @@ function startViewer() {
     onHostUpdate: overlay.receiveHostUpdate,
     showToast: (msg, ms) => transfer.showToast(msg, ms),
     restoreStageFocus,
+    isViewOnly,
   });
   displaySwitcher = installDisplaySwitcher({
     toolbar,
@@ -668,6 +728,7 @@ function startViewer() {
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
+    isViewOnly,
   });
 
   window.addEventListener('popstate', load);
@@ -687,6 +748,7 @@ function startViewer() {
     refreshBadges();
     if (prefs) refreshSound();
     refreshPin();
+    refreshViewOnlyUi();
     const activeFS = Boolean(document.fullscreenElement);
     setLabel('full', activeFS ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));
     if (panel.open) panels.closePanel();

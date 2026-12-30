@@ -66,6 +66,23 @@ export function getClientId(storage) {
   return id;
 }
 
+/**
+ * 解析 URL 查询参数中的仅查看开关（大小写不敏感匹配 viewOnly）。
+ * - 未提供参数或值为 0 / false / no / off 时返回 false。
+ * - 提供空值（如 ?viewOnly）或其他值（如 ?viewOnly=1、?viewOnly=true）时返回 true。
+ * @param {string} [search=''] - location.search 查询字符串。
+ * @returns {boolean} 是否以仅查看模式启动。
+ */
+export function parseViewOnlyParam(search = '') {
+  const params = new URLSearchParams(search || '');
+  for (const [key, value] of params.entries()) {
+    if (key.toLowerCase() !== 'viewonly') continue;
+    const normalized = value.trim().toLowerCase();
+    return !['0', 'false', 'no', 'off'].includes(normalized);
+  }
+  return false;
+}
+
 export async function api(path, method = 'GET', body, { signal } = {}) {
   if (method === 'GET' && path === '/api/status' && body === undefined && window.__trInitialStatus) {
     const initial = window.__trInitialStatus;

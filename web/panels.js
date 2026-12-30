@@ -63,6 +63,7 @@ export function installPanels({
   onHostUpdate,
   showToast,
   restoreStageFocus,
+  isViewOnly = () => false,
 }) {
   const content = $('panelContent');
   let activeTrigger = null;
@@ -77,16 +78,17 @@ export function installPanels({
   const updateButton = $('updateButton');
   const busyUpdate = () => ['downloading', 'verifying', 'installing'].includes(update?.state);
 
-  function refreshUpdate(next) {
+  function refreshUpdate(next = update) {
     update = next;
     const state = update?.state || 'available';
-    updateButton.hidden = !update || !(update.available || ['available', 'downloading', 'verifying', 'installing', 'error'].includes(state));
+    const hidden = isViewOnly() || !update || !(update.available || ['available', 'downloading', 'verifying', 'installing', 'error'].includes(state));
+    updateButton.hidden = hidden;
     updateButton.dataset.state = state;
     const pct = Math.round(Math.min(1, Math.max(0, Number(update?.progress) || 0)) * 100);
     updateButton.style.setProperty('--update-progress', state === 'downloading' ? pct : 30);
     updateButton.title = t('update.buttonTitle', { version: update?.available || '' });
     if (panel.open && activeTrigger === updateButton) {
-      if (update) renderUpdate();
+      if (update && !isViewOnly()) renderUpdate();
       else closePanel();
     }
   }
@@ -130,6 +132,7 @@ export function installPanels({
   }
 
   updateButton.onclick = () => {
+    if (isViewOnly()) return;
     if (update && openPanel(t('update.panelTitle'), updateButton)) renderUpdate();
   };
 
@@ -228,7 +231,7 @@ export function installPanels({
         };
 
         const actions = el('div', null, 'displayRowActions');
-        if (d.isVirtual) {
+        if (d.isVirtual && !isViewOnly()) {
           const remove = el('button', null, 'rowIconBtn danger');
           remove.type = 'button';
           remove.title = t('panel.removeVirtual');
@@ -262,7 +265,7 @@ export function installPanels({
         }
 
         const link = el('a', null, 'rowIconBtn');
-        link.href = '/display/' + encodeURIComponent(d.id);
+        link.href = '/display/' + encodeURIComponent(d.id) + (isViewOnly() ? '?viewOnly=1' : '');
         link.target = '_blank';
         link.rel = 'noopener';
         link.title = t('panel.openNewTab');
@@ -273,7 +276,7 @@ export function installPanels({
         nodes.push(row);
       }
 
-      if (hostData.virtualDisplays !== false && !(hostData.displays || []).some((d) => d.isVirtual)) {
+      if (!isViewOnly() && hostData.virtualDisplays !== false && !(hostData.displays || []).some((d) => d.isVirtual)) {
         const add = el('button', t('panel.addVirtualRow'), 'addVirtualRow');
         add.type = 'button';
         add.title = t('panel.addVirtualTitle');
@@ -314,7 +317,9 @@ export function installPanels({
     // Render cached displays immediately on open.
     renderDisplayList(hostSnapshot);
 
+    const viewOnly = isViewOnly();
     const showModes =
+      !viewOnly &&
       hostSnapshot.displayModes !== false &&
       (hostSnapshot.platform !== 'linux' || Boolean(getDisplay()?.isVirtual));
     let modeHost = null;
@@ -361,7 +366,7 @@ export function installPanels({
       if (activeMeta) activeMeta.textContent = formatDisplayMeta(updated);
       if (!modeHost?.querySelector('fieldset:disabled')) renderModeControls(getHost());
     };
-    if (!touchViewer || showModes) {
+    if (!touchViewer || showModes || viewOnly) {
       content.append(el('div', null, 'panelDivider'));
 
       const controlsBox = el('div', null, 'controlsSection');
@@ -388,6 +393,9 @@ export function installPanels({
         modeHost = el('div', null, 'modeHost');
         controlsBox.append(modeHost);
         renderModeControls(hostSnapshot);
+      }
+      if (viewOnly) {
+        controlsBox.append(el('p', t('viewOnly.displayNotice'), 'sub viewOnlyNotice'));
       }
     }
     const generation = getSelectionGeneration();
@@ -503,15 +511,16 @@ export function installPanels({
       subscribeRtcStats,
       getLatestRtcStats,
       closePanel,
+      isViewOnly,
     });
     syncDataSaverUi = streamPanel.syncDataSaverUi;
     disposeStream = streamPanel.dispose;
   };
 
-  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
+  return { closePanel, openDisplayPanel, refreshUpdate, syncViewOnly: () => refreshUpdate(), setDataSaver };
 }
 
-export function initConnectionAuth({ showConnection, getHost, load }) {
+export function initConnectionAuth({ showConnection, getHost, load, isViewOnly = () => false }) {
   const authForm = $('authForm');
   const connection = $('connection');
   const syncAuthViewport = () => {
@@ -622,7 +631,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
   const unlockForm = $('unlockForm');
   const unlockInput = $('unlockInput');
   const showLocked = (canUnlock = getHost()?.canUnlock) => {
-    if (!canUnlock) { showConnection(t('conn.sessionLocked'), true); return; }
+    if (!canUnlock || isViewOnly()) { showConnection(t('conn.sessionLocked'), true); return; }
     showConnection(t('unlock.title'));
     unlockForm.classList.remove('invalid');
     unlockInput.removeAttribute('aria-invalid');
@@ -638,7 +647,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
   };
   unlockForm.onsubmit = async event => {
     event.preventDefault();
-    if ($('unlockSubmit').disabled) return;
+    if (isViewOnly() || $('unlockSubmit').disabled) return;
     const password = unlockInput.value;
     unlockInput.value = '';
     if (!password) return;

@@ -377,6 +377,7 @@ export function installSoftKeyboard({
   onHardwareKey,
   onProxyBlur,
   isCapturingPaste,
+  isViewOnly = () => false,
 }) {
   const spacer = '\u200b';
   const androidProxy = isAndroidTouchDevice(touchViewer);
@@ -402,6 +403,7 @@ export function installSoftKeyboard({
   }
 
   function focusProxy() {
+    if (isViewOnly()) return false;
     if (!androidProxy || !softKeyboard || softKbOpen || isCapturingPaste?.()) return false;
     const panelEl = document.getElementById?.('panel');
     const connEl = document.getElementById?.('connection');
@@ -437,6 +439,10 @@ export function installSoftKeyboard({
   }
 
   function flushText() {
+    if (isViewOnly()) {
+      resetField();
+      return;
+    }
     const value = softKeyboard.value.replace(/^\u200b/, '');
     if (value) {
       const mods = latched.size ? modifiers() : 0;
@@ -481,7 +487,7 @@ export function installSoftKeyboard({
   }
 
   softKeyboard.addEventListener('beforeinput', (event) => {
-    if (event.isComposing) return;
+    if (isViewOnly() || event.isComposing) return;
     const special = {
       deleteContentBackward: 'Backspace',
       deleteContentForward: 'Delete',
@@ -508,6 +514,10 @@ export function installSoftKeyboard({
     compositionCancelled = false;
   });
   softKeyboard.addEventListener('input', (event) => {
+    if (isViewOnly()) {
+      resetField();
+      return;
+    }
     if (event.isComposing) return;
     if (compositionCancelled) {
       if (event.inputType === 'insertFromComposition' || event.inputType === 'insertCompositionText') {
@@ -519,6 +529,11 @@ export function installSoftKeyboard({
     flushText();
   });
   softKeyboard.addEventListener('compositionend', () => {
+    if (isViewOnly()) {
+      composing = false;
+      resetField();
+      return;
+    }
     composing = false;
     if (compositionCancelled) {
       resetField();
@@ -549,6 +564,7 @@ export function installSoftKeyboard({
   });
   if (androidProxy && onHardwareKey) {
     const onProxyKey = (event) => {
+      if (isViewOnly()) return;
       const isModKey =
         event.key === 'Shift' || event.key === 'Control' || event.key === 'Alt' || event.key === 'Meta';
       if (event.type === 'keydown' && !isModKey) {
@@ -576,6 +592,7 @@ export function installSoftKeyboard({
   return {
     cancelSoftKeyboard,
     openSoftKeyboard() {
+      if (isViewOnly()) return;
       compositionCancelled = false;
       if (androidProxy) {
         if (proxyRefocusTimer) {

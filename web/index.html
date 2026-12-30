@@ -220,6 +220,13 @@
           </svg>
           <span class="btnLabel" data-i18n="toolbar.sound">Sound</span>
         </button>
+        <button id="viewOnlyButton" aria-pressed="false" aria-label="Toggle view-only mode" data-i18n-aria="toolbar.viewOnlyAria">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M1.75 8s2.35-4 6.25-4 6.25 4 6.25 4-2.35 4-6.25 4-6.25-4-6.25-4Z" />
+            <circle cx="8" cy="8" r="1.85" />
+          </svg>
+          <span class="btnLabel" data-i18n="toolbar.viewOnly">View only</span>
+        </button>
         <button id="mouseButton" class="touch-only" aria-pressed="false" aria-label="Toggle mouse buttons" data-i18n-aria="toolbar.mouseAria">
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="4" y="2" width="8" height="12" rx="4" />
@@ -249,6 +256,13 @@
         </button>
       </nav>
       <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls"></button>
+      <button id="viewOnlyBadge" type="button" hidden aria-label="View-only mode active, show controls" data-i18n-aria="viewOnly.badgeAria" title="View-only mode · Click to show controls" data-i18n-title="viewOnly.badgeTitle">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1.75 8s2.35-4 6.25-4 6.25 4 6.25 4-2.35 4-6.25 4-6.25-4-6.25-4Z" />
+          <circle cx="8" cy="8" r="1.85" />
+        </svg>
+        <span data-i18n="toolbar.viewOnly">View only</span>
+      </button>
       <textarea
         id="softKeyboard"
         aria-label="Remote text input"

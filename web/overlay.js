@@ -187,6 +187,7 @@ export function initOverlay({
   clearConnectOverlay = () => session?.clearConnectOverlay?.(),
   reveal,
   load,
+  isViewOnly = () => false,
 } = {}) {
   let hostUpdating = false;
   let terminalUpdate = false;
@@ -678,7 +679,7 @@ export function initOverlay({
     }, 4000);
   };
 
-  const { showAuth, showLocked } = initConnectionAuth({ showConnection, getHost, load });
+  const { showAuth, showLocked } = initConnectionAuth({ showConnection, getHost, load, isViewOnly });
 
   $('copyForAI').onclick = async () => {
     const diag = lastAIDiag;

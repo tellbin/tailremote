@@ -9,11 +9,12 @@ export { canSwapCtrlCmd };
 const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, isViewOnly = () => false, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
   function transmit(event) {
+    if (isViewOnly()) return false;
     const ok = rawTransmit(event);
     if (event?.type === 'pointer') {
       if (ok === false) {
@@ -58,6 +59,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     });
   }
   send = (event) => {
+    if (isViewOnly()) return;
     if (event?.type === 'key' || event?.type === 'text') flushPendingTapRef?.();
     if (pendingInput && event.type === 'pointer' && event.action === 'move') {
       if (
@@ -81,6 +83,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   };
   const activePasteControllers = new Set();
   function paste(command, payloadPromise, onCancel) {
+    if (isViewOnly()) {
+      onCancel?.();
+      return;
+    }
     flushPendingTapRef?.();
     const generation = inputGeneration;
     const prev = pendingInput;
@@ -262,6 +268,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     return swapEnabled() ? swapModBits(flags) : flags;
   }
   function key(action, code, flags = 0, repeat = false) {
+    if (isViewOnly()) return;
     flushPendingTapRef?.();
     queuedMove = null;
     enqueue(() => emitKey(action, code, flags, repeat));
@@ -293,6 +300,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     releaseLatchedCodes(codes, (action, code, flags) => key(action, code, flags));
   }
   function keyTap(code, shift = false) {
+    if (isViewOnly()) return;
     const consumed = latched.size && !modifierBits[code] ? consumeLatched() : [];
     flushPendingTapRef?.();
     queuedMove = null;
@@ -306,6 +314,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     });
   }
   function toggleModifier(code) {
+    if (isViewOnly()) return;
     if (!modifierBits[code]) return;
     if (latched.has(code)) {
       latched.delete(code);
@@ -329,6 +338,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     return { x: clamp(x), y: clamp(y) };
   }
   function pointer(action, button, flags = 0, detail = 0, direct = false) {
+    if (isViewOnly()) return;
     if (action === 'down') {
       const now = performance.now();
       const frame = zoom.frame;
@@ -371,6 +381,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
 
   stage.addEventListener('mousedown', (event) => {
+    if (isViewOnly()) return;
     reconcileButtons(event);
     if (event.button === 3 || event.button === 4) event.preventDefault();
     const p = pointAt(event.clientX, event.clientY);
@@ -382,6 +393,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   window.addEventListener('mousemove', (event) => {
     updateHudAvoidance(event.clientX, event.clientY);
+    if (isViewOnly()) return;
     reconcileButtons(event);
     if (!state.buttons && !stage.contains(event.target)) return;
     const p = pointAt(event.clientX, event.clientY, Boolean(state.buttons));
@@ -391,6 +403,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   document.addEventListener('mouseleave', () => clearHudAvoidance());
   window.addEventListener('mouseup', (event) => {
+    if (isViewOnly()) return;
     const bit = buttonBits[event.button];
     if (!bit || !(state.buttons & bit)) {
       if ((event.button === 3 || event.button === 4) && (event.target === stage || stage.contains(event.target))) {
@@ -421,6 +434,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   // Convert cumulative gesture scale to incremental delta.
   let scale = 1;
   stage.addEventListener('gesturestart', (event) => {
+    if (isViewOnly()) return;
     event.preventDefault();
     if (isTouchGestureActive()) return;
     const point = pointAt(event.clientX, event.clientY);
@@ -429,12 +443,14 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     changePinch(point, 0);
   });
   stage.addEventListener('gesturechange', (event) => {
+    if (isViewOnly()) return;
     event.preventDefault();
     if (isTouchGestureActive() || !pinch) return;
     changePinch(pointAt(event.clientX, event.clientY, true) || pinch, event.scale / scale - 1);
     scale = event.scale;
   });
   stage.addEventListener('gestureend', (event) => {
+    if (isViewOnly()) return;
     event.preventDefault();
     if (!pinch) return;
     endPinch();
@@ -443,7 +459,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   stage.addEventListener(
     'wheel',
     (event) => {
-      if (event.defaultPrevented) return;
+      if (isViewOnly() || event.defaultPrevented) return;
       if (event.ctrlKey) event.preventDefault();
       const p = pointAt(event.clientX, event.clientY);
       if (!p) return;
@@ -475,6 +491,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   );
 
   function hardwareKey(event) {
+    if (isViewOnly()) return;
     const down = event.type === 'keydown';
     const code = keyResolver.resolveEvent(event, (prev) => {
       if (held.delete(prev)) {
@@ -569,6 +586,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     !node || node === window || node === document ||
     node === document.body || node === document.documentElement;
   function fallbackHardwareKey(event) {
+    if (isViewOnly()) return;
     if (event.defaultPrevented || !keyResolver.hasResolvedKey(event)) return;
     if (!isUnclaimedFocus(document.activeElement) || !isUnclaimedFocus(event.target)) return;
     if (connectionEl && !connectionEl.hidden) return;
@@ -584,6 +602,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   window.addEventListener('keydown', fallbackHardwareKey);
   window.addEventListener('keyup', fallbackHardwareKey);
   window.addEventListener('paste', (event) => {
+    if (isViewOnly()) return;
     if (!onBeforePaste || !pendingPaste) return;
     const active = document.activeElement;
     if (active !== stage && !stage.contains(active) && !(isAndroidTouch && active === softKeyboard)) return;
@@ -632,6 +651,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     onHardwareKey: hardwareKey,
     onProxyBlur: () => releaseAll(),
     isCapturingPaste: () => capturingPaste,
+    isViewOnly,
   });
   flushPendingTapRef = flushPendingTap;
 
@@ -671,6 +691,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     cancelGesture();
   }
   function sendSas() {
+    if (isViewOnly()) return false;
     releaseAll();
     return transmit({ type: 'sas' });
   }
@@ -704,6 +725,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     },
     keyTap,
     keyCombo(modCode, keyCode) {
+      if (isViewOnly()) return;
       const bit = modifierBits[modCode] || 0;
       const consumed = consumeLatched();
       const combo = () => {
@@ -733,6 +755,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       onModifiersChange = fn;
     },
     showCursor() {
+      if (isViewOnly()) {
+        renderCursor();
+        return;
+      }
       if (zoom.frame) {
         moveMouse(0, 0);
         pointer('move', 0, modifiers());
@@ -745,20 +771,21 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     },
     flushPendingTap,
     mouseButtonDown(button) {
-      if (!zoom.frame || !buttonBits[button]) return;
+      if (isViewOnly() || !zoom.frame || !buttonBits[button]) return;
       moveMouse(0, 0);
       if (!(state.buttons & buttonBits[button])) pointer('down', button, modifiers());
     },
     mouseButtonUp(button) {
+      if (isViewOnly()) return;
       if (state.buttons & buttonBits[button]) pointer('up', button, modifiers());
     },
     dragMouse(dx, dy) {
-      if (!zoom.frame) return;
+      if (isViewOnly() || !zoom.frame) return;
       moveMouse(dx, dy);
       pointer('move', 0, modifiers());
     },
     scroll(dx, dy) {
-      if (!zoom.frame) return;
+      if (isViewOnly() || !zoom.frame) return;
       send({ type: 'wheel', ...state.pos, dx, dy, modifiers: modifiers() });
     },
   };

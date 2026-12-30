@@ -1,4 +1,4 @@
-export const I18N_VERSION = '6f046e375764';
+export const I18N_VERSION = '9cac4ecc71ea';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -97,6 +97,15 @@ const EN_DICT = {
   "toolbar.fullscreenAria": "Toggle full screen",
   "toolbar.showControls": "Show controls",
   "toolbar.remoteInput": "Remote text input",
+  "toolbar.viewOnly": "View only",
+  "toolbar.viewOnlyAria": "Toggle view-only mode",
+  "toolbar.viewOnlyEnableTitle": "Enable view-only mode (block remote input)",
+  "toolbar.viewOnlyDisableTitle": "Exit view-only mode (restore remote control)",
+  "viewOnly.badgeAria": "View-only mode active, show controls",
+  "viewOnly.badgeTitle": "View-only mode · Click to show controls",
+  "viewOnly.enabledToast": "View-only mode enabled",
+  "viewOnly.disabledToast": "Remote control restored",
+  "viewOnly.displayNotice": "Display resolution changes and virtual display management are disabled in view-only mode.",
   "panel.displays": "Displays",
   "panel.scale": "Scale",
   "panel.fit": "Fit",
@@ -312,9 +321,102 @@ if (currentLang !== 'en') {
   if (cached) packs[currentLang] = cached;
 }
 
+// 为 fork 新增文案提供本地兜底，避免离线或上游 CDN 语言包缺少这些键时回退为英文。
+const LOCAL_FALLBACKS = {
+  'zh-Hans': {
+    'toolbar.viewOnly': '仅查看',
+    'toolbar.viewOnlyAria': '切换仅查看模式',
+    'toolbar.viewOnlyEnableTitle': '开启仅查看模式（禁止远程操作）',
+    'toolbar.viewOnlyDisableTitle': '退出仅查看模式（恢复远程控制）',
+    'viewOnly.badgeAria': '当前为仅查看模式，点击显示控制栏',
+    'viewOnly.badgeTitle': '仅查看模式 · 点击显示控制栏',
+    'viewOnly.enabledToast': '已开启仅查看模式',
+    'viewOnly.disabledToast': '已恢复远程控制',
+    'viewOnly.displayNotice': '仅查看模式下不可修改分辨率或虚拟显示器。',
+  },
+  'zh-Hant': {
+    'toolbar.viewOnly': '僅檢視',
+    'toolbar.viewOnlyAria': '切換僅檢視模式',
+    'toolbar.viewOnlyEnableTitle': '開啟僅檢視模式（禁止遠端操作）',
+    'toolbar.viewOnlyDisableTitle': '退出僅檢視模式（恢復遠端控制）',
+    'viewOnly.badgeAria': '目前為僅檢視模式，點擊顯示控制列',
+    'viewOnly.badgeTitle': '僅檢視模式 · 點擊顯示控制列',
+    'viewOnly.enabledToast': '已開啟僅檢視模式',
+    'viewOnly.disabledToast': '已恢復遠端控制',
+    'viewOnly.displayNotice': '僅檢視模式下不可變更解析度或虛擬顯示器。',
+  },
+  ja: {
+    'toolbar.viewOnly': '閲覧のみ',
+    'toolbar.viewOnlyAria': '閲覧のみモードを切り替え',
+    'toolbar.viewOnlyEnableTitle': '閲覧のみモードを有効化（リモート操作を無効化）',
+    'toolbar.viewOnlyDisableTitle': '閲覧のみモードを終了（リモート操作を再開）',
+    'viewOnly.badgeAria': '閲覧のみモード中。クリックしてコントロールを表示',
+    'viewOnly.badgeTitle': '閲覧のみモード · クリックしてコントロールを表示',
+    'viewOnly.enabledToast': '閲覧のみモードを有効にしました',
+    'viewOnly.disabledToast': 'リモート操作を再開しました',
+    'viewOnly.displayNotice': '閲覧のみモード中は解像度変更や仮想ディスプレイ管理は無効です。',
+  },
+  ko: {
+    'toolbar.viewOnly': '보기 전용',
+    'toolbar.viewOnlyAria': '보기 전용 모드 전환',
+    'toolbar.viewOnlyEnableTitle': '보기 전용 모드 켜기(원격 제어 차단)',
+    'toolbar.viewOnlyDisableTitle': '보기 전용 모드 끄기(원격 제어 복원)',
+    'viewOnly.badgeAria': '보기 전용 모드 활성, 클릭하여 제어 모음 표시',
+    'viewOnly.badgeTitle': '보기 전용 모드 · 클릭하여 제어 모음 표시',
+    'viewOnly.enabledToast': '보기 전용 모드를 켰습니다',
+    'viewOnly.disabledToast': '원격 제어를 복원했습니다',
+    'viewOnly.displayNotice': '보기 전용 모드에서는 해상도 변경 및 가상 디스플레이 관리가 비활성화됩니다.',
+  },
+  de: {
+    'toolbar.viewOnly': 'Nur Ansicht',
+    'toolbar.viewOnlyAria': 'Nur-Ansicht-Modus umschalten',
+    'toolbar.viewOnlyEnableTitle': 'Nur-Ansicht aktivieren (Steuerung blockieren)',
+    'toolbar.viewOnlyDisableTitle': 'Nur-Ansicht beenden (Steuerung wiederherstellen)',
+    'viewOnly.badgeAria': 'Nur-Ansicht aktiv, Steuerung anzeigen',
+    'viewOnly.badgeTitle': 'Nur Ansicht · Klicken, um Steuerung anzuzeigen',
+    'viewOnly.enabledToast': 'Nur-Ansicht aktiviert',
+    'viewOnly.disabledToast': 'Remote-Steuerung wiederhergestellt',
+    'viewOnly.displayNotice': 'Auflösungsänderungen und virtuelle Bildschirme sind im Nur-Ansicht-Modus deaktiviert.',
+  },
+  fr: {
+    'toolbar.viewOnly': 'Lecture seule',
+    'toolbar.viewOnlyAria': 'Activer/désactiver le mode lecture seule',
+    'toolbar.viewOnlyEnableTitle': 'Activer la lecture seule (bloquer le contrôle)',
+    'toolbar.viewOnlyDisableTitle': 'Quitter la lecture seule (reprendre le contrôle)',
+    'viewOnly.badgeAria': 'Mode lecture seule actif, afficher les contrôles',
+    'viewOnly.badgeTitle': 'Lecture seule · Cliquer pour afficher les contrôles',
+    'viewOnly.enabledToast': 'Mode lecture seule activé',
+    'viewOnly.disabledToast': 'Contrôle à distance rétabli',
+    'viewOnly.displayNotice': 'La modification de résolution et les écrans virtuels sont désactivés en lecture seule.',
+  },
+  es: {
+    'toolbar.viewOnly': 'Solo lectura',
+    'toolbar.viewOnlyAria': 'Alternar modo solo lectura',
+    'toolbar.viewOnlyEnableTitle': 'Activar solo lectura (bloquear control)',
+    'toolbar.viewOnlyDisableTitle': 'Salir de solo lectura (restaurar control)',
+    'viewOnly.badgeAria': 'Modo solo lectura activo, mostrar controles',
+    'viewOnly.badgeTitle': 'Solo lectura · Clic para mostrar controles',
+    'viewOnly.enabledToast': 'Modo solo lectura activado',
+    'viewOnly.disabledToast': 'Control remoto restaurado',
+    'viewOnly.displayNotice': 'Cambios de resolución y pantallas virtuales desactivados en solo lectura.',
+  },
+  pt: {
+    'toolbar.viewOnly': 'Somente ver',
+    'toolbar.viewOnlyAria': 'Alternar modo somente visualização',
+    'toolbar.viewOnlyEnableTitle': 'Ativar somente visualização (bloquear controle)',
+    'toolbar.viewOnlyDisableTitle': 'Sair de somente visualização (restaurar controle)',
+    'viewOnly.badgeAria': 'Modo somente visualização ativo, mostrar controles',
+    'viewOnly.badgeTitle': 'Somente ver · Clique para mostrar controles',
+    'viewOnly.enabledToast': 'Modo somente visualização ativado',
+    'viewOnly.disabledToast': 'Controle remoto restaurado',
+    'viewOnly.displayNotice': 'Alterações de resolução e telas virtuais ficam desativadas no modo somente visualização.',
+  },
+};
+
 export function t(key, vars) {
   const table = packs[currentLang];
-  let text = (table && table[key]) ?? (Object.prototype.hasOwnProperty.call(EN_DICT, key) ? EN_DICT[key] : key);
+  const fallback = LOCAL_FALLBACKS[currentLang];
+  let text = (table && table[key]) ?? (fallback && fallback[key]) ?? (Object.prototype.hasOwnProperty.call(EN_DICT, key) ? EN_DICT[key] : key);
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
       text = text.replaceAll('{' + k + '}', String(v));

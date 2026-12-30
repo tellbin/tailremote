@@ -36,6 +36,7 @@ export function initSession({
   getTransfer,
   getOverlay,
   overlay,
+  isViewOnly = () => false,
 }) {
   const ov = () => overlay || getOverlay?.();
   const video = $('screen');
@@ -643,7 +644,8 @@ export function initSession({
         clearAutoReconnect(true);
         ov()?.showConnection(t('conn.reverseControl', { name: host.name }), true);
         $('reconnect').hidden = $('addVirtualButton').hidden = true;
-        $('switchDirection').hidden = $('keepDirection').hidden = false;
+        $('switchDirection').hidden = Boolean(isViewOnly());
+        $('keepDirection').hidden = false;
       } else if (error.status && error.status >= 400 && error.status < 500) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);

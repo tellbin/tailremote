@@ -35,6 +35,7 @@ export function installTouchInput({
   onHardwareKey,
   onProxyBlur,
   isCapturingPaste,
+  isViewOnly = () => false,
 }) {
   const { latched } = state;
   const mouseDock = document.getElementById('mouseDock');
@@ -96,6 +97,12 @@ export function installTouchInput({
   }
   function renderCursor() {
     if (!touchViewer || !touchCursor) return;
+    if (isViewOnly()) {
+      touchCursor.hidden = true;
+      mouseDock?.classList.remove('cursor-under');
+      statsHud?.classList.remove('cursor-near');
+      return;
+    }
     const { frame, viewport } = zoom;
     const visible = Boolean(!hardwarePointer && mode() !== 'direct' && frame && viewport);
     touchCursor.hidden = !visible;
@@ -533,6 +540,19 @@ export function installTouchInput({
       };
       if (count >= 3) {
         gesture.kind = 'pan';
+      } else if (isViewOnly()) {
+        // 仅查看模式下仅保留本地双指捏合缩放与单指平移浏览，不触发远程点击或拖拽。
+        gesture.viewOnly = true;
+        if (count === 2) {
+          gesture.kind = 'pinch';
+          gesture.span = span(touches);
+          gesture.startSpan = gesture.span;
+          gesture.pinchStartScale = zoom.scale;
+          gesture.pinchStartSpan = gesture.span;
+        } else {
+          gesture.kind = 'pan';
+        }
+        return;
       } else if (count === 2) {
         gesture.kind = 'pair';
         gesture.span = span(touches);
@@ -584,6 +604,19 @@ export function installTouchInput({
       const dx = p.x - g.last.x,
         dy = p.y - g.last.y;
       const travel = Math.hypot(dx, dy);
+      if (g.viewOnly) {
+        if (g.count === 2) {
+          const distance = span(touches);
+          if (g.pinchStartSpan > 0) zoom.zoomAt((g.pinchStartScale * distance) / g.pinchStartSpan, g.last, p, true);
+          g.span = distance;
+        } else if (zoom.isZoomed || zoom.keyboardInset > 0) {
+          zoom.panBy(dx, dy, g.count === 1);
+          if (g.count === 1) trackVelocity(g, dx, dy);
+        }
+        g.moved = true;
+        g.last = p;
+        return;
+      }
       if (g.count === 2) {
         const distance = span(touches);
         if (g.kind === 'pair') {
@@ -664,6 +697,24 @@ export function installTouchInput({
       stopEdgeAutoPan();
       clearTimeout(holdTimer);
       if (event.targetTouches.length) return;
+      if (gesture.viewOnly) {
+        if (gesture.kind === 'pinch') {
+          zoom.settle?.();
+        } else if (gesture.count === 1 && gesture.moved) {
+          if (zoom.isOutOfBounds?.()) {
+            zoom.settle?.();
+          } else if (
+            gesture.lastSpeed >= INERTIA_MIN_SPEED &&
+            performance.now() - gesture.velTs <= INERTIA_MAX_IDLE_MS
+          ) {
+            startInertia('pan', gesture.vx, gesture.vy);
+          }
+        } else if (zoom.isOutOfBounds?.()) {
+          zoom.settle?.();
+        }
+        gesture = null;
+        return;
+      }
       if (gesture.drag) endDrag();
       else if (gesture.kind === 'oneHandZoom') {
         zoom.settle?.();
@@ -753,6 +804,7 @@ export function installTouchInput({
     onHardwareKey,
     onProxyBlur,
     isCapturingPaste,
+    isViewOnly,
   });
 
   return {

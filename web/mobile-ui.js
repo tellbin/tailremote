@@ -18,6 +18,7 @@ export function installMobileUI({
   save,
   closePanel,
   restoreStageFocus,
+  isViewOnly = () => false,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
@@ -48,6 +49,23 @@ export function installMobileUI({
     }
     const prefs = getPrefs();
     if (!prefs) return;
+    if (isViewOnly()) {
+      setDockHidden(mouseDock, true);
+      mouseDock.hidden = true;
+      if (dockKeyboard) {
+        setDockHidden(dockKeyboard, true);
+        dockKeyboard.hidden = true;
+      }
+      if (!keyBar.hidden) {
+        keyBar.hidden = true;
+        zoom?.setKeyboardInset?.(0);
+      }
+      mouseButton.hidden = true;
+      mouseButton.setAttribute('aria-pressed', 'false');
+      input.syncCursor();
+      return;
+    }
+    mouseButton.hidden = false;
     const mouseOn = prefs.touch !== 'direct';
     const kbOpen = !keyBar.hidden;
     if (draggingCount === 0) {
@@ -72,6 +90,7 @@ export function installMobileUI({
   });
 
   mouseButton.onclick = () => {
+    if (isViewOnly()) return;
     input.flushPendingTap?.();
     const prefs = getPrefs();
     if (!prefs) return;
@@ -104,6 +123,7 @@ export function installMobileUI({
       input.mouseButtonUp(code);
     };
     btn.addEventListener('pointerdown', (e) => {
+      if (isViewOnly()) return;
       e.preventDefault();
       e.stopPropagation();
       if (activeDrag) return;
@@ -187,6 +207,7 @@ export function installMobileUI({
       }
     };
     mouseWheel.addEventListener('pointerdown', (e) => {
+      if (isViewOnly()) return;
       e.preventDefault();
       e.stopPropagation();
       try { mouseWheel.setPointerCapture?.(e.pointerId); } catch {}
@@ -471,7 +492,7 @@ export function installMobileUI({
   }
 
   function onSoftKeyboardOpened() {
-    if (!touchViewer) return;
+    if (!touchViewer || isViewOnly()) return;
     cancelKbDismissTimer();
     hadVisibleKeyboard = false;
     const currentWidth = window.innerWidth || 0;
@@ -508,6 +529,7 @@ export function installMobileUI({
   };
   if (dockKeyboard) {
     dockKeyboard.onclick = (e) => {
+      if (isViewOnly()) return;
       e.stopPropagation();
       toggleSoftKeyboard();
     };

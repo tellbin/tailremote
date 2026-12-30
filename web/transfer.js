@@ -96,11 +96,12 @@ async function collectDroppedItems(entries, fallbackFiles) {
   return { items, topLevelNames };
 }
 
-export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostName, restoreStageFocus }) {
+export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostName, restoreStageFocus, isViewOnly = () => false }) {
   let toastTimer = null;
   let toastHideTimer = null;
   let stageInteractionSeq = 0;
   let surfaceOpen = false;
+  let surfaceMode = '';
   let surfaceCleanup = null;
 
   const noteStageInteraction = () => {
@@ -117,6 +118,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
       cleanup();
     }
     surfaceOpen = false;
+    surfaceMode = '';
     $('transferToast')?.classList?.remove('clipboard-surface');
   }
 
@@ -241,6 +243,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
       toast.append(field);
     }
     surfaceOpen = true;
+    surfaceMode = mode || '';
     toast.classList.add('clipboard-surface');
     if (toast.hidden) {
       toast.hidden = false;
@@ -266,6 +269,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
     hideTransferToast,
     showClipboardSurface,
     restoreStageFocus: restoreToastFocus,
+    isViewOnly,
   });
   const enqueueDropJob = createTransferQueue(showTransferToast, (files, autoPaste) =>
     clipboard.commitDroppedFiles(files, autoPaste, stageInteractionSeq));
@@ -497,6 +501,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
   window.addEventListener('dragenter', (e) => {
     if (!hasFiles(e) || !getCurrent()) return;
     e.preventDefault();
+    if (isViewOnly()) return;
     dragDepth++;
     dropDock.hidden = false;
     stage.classList.add('drag-active');
@@ -508,6 +513,10 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
   window.addEventListener('dragover', (e) => {
     if (!hasFiles(e) || !getCurrent()) return;
     e.preventDefault();
+    if (isViewOnly()) {
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+      return;
+    }
     e.dataTransfer.dropEffect = 'copy';
     lastDragClient = { x: e.clientX, y: e.clientY };
     highlightZone(e.target);
@@ -537,6 +546,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
   window.addEventListener('drop', async (e) => {
     if (!hasFiles(e) || !getCurrent()) return;
     e.preventDefault();
+    if (isViewOnly()) return;
     // Synchronously snapshot DataTransfer entries/files and drop coordinates before any await.
     const entries = Array.from(e.dataTransfer?.items || [])
       .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
@@ -647,5 +657,10 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
     syncClipboardBeforePaste: clipboard.syncClipboardBeforePaste,
     noteRemoteClipboardAction: clipboard.noteRemoteClipboardAction,
     handleRemoteMessage: clipboard.handleRemoteMessage,
+    cancelDrag: clearDragVisuals,
+    cancelPastePrompt() {
+      clipboard.cancelPastePrompt?.();
+      if (surfaceOpen && surfaceMode === 'paste') hideTransferToast({ restoreFocus: true });
+    },
   };
 }

@@ -59,6 +59,7 @@ export function renderStreamPanel({
   subscribeRtcStats,
   getLatestRtcStats,
   closePanel,
+  isViewOnly = () => false,
 }) {
   const prefs = getPrefs();
   const modeRow = segmentedField(
@@ -93,7 +94,7 @@ export function renderStreamPanel({
       refreshHud();
     },
   );
-  if (getHost()?.platform === 'windows') {
+  if (!isViewOnly() && getHost()?.platform === 'windows') {
     const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
     cadBtn.type = 'button';
     cadBtn.onclick = () => {
@@ -105,7 +106,7 @@ export function renderStreamPanel({
   const details = el('details');
   const summary = el('summary', t('panel.advanced'));
   details.append(summary);
-  if (canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
+  if (!isViewOnly() && canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
     segmentedField(details, t('panel.swapCtrlCmd'), [['off', t('panel.off')], ['on', t('panel.on')]],
       getSwapCtrlCmd?.() ? 'on' : 'off', (v) => setSwapCtrlCmd?.(v === 'on'));
   }
